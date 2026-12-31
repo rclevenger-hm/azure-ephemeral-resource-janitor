@@ -4,7 +4,7 @@
 
 Read summaries from Container Apps execution logs. A healthy run exits zero and emits `status=complete`; accepted actions appear as `submitted`. A later run polls each saved Azure operation and refreshes the resource before advancing lifecycle history. A complete run can contain `operation_in_progress`: it does not mean every Azure operation finished.
 
-Detailed reports live at `janitor/v1/subscriptions/SUBSCRIPTION/runs/RUN_ID.json`. Use `azure-janitor --report RUN_ID` with the appropriate operator policy and read permissions, or download the private Blob using your own Entra identity. The reports contain the evaluated plan, selected before-state, owner, outcome, reason, and correlation request ID. Run IDs derive from the Container Apps execution name; replaying a completed execution returns its existing report.
+Detailed reports live at `janitor/v1/subscriptions/SUBSCRIPTION/runs/RUN_ID.json`. Use `azure-janitor --report RUN_ID` with the appropriate operator policy and read permissions, or download the private Blob using your own Entra identity. The reports contain the evaluated plan, selected before-state, owner, outcome, reason, and correlation request ID. Report lookup requires a valid UUID and cannot be combined with `--dry-run`, `--resource-id`, or `--max-actions`. Invalid or mixed report arguments return a structured failure and exit nonzero before loading credentials or starting a cleanup run. Run IDs derive from the Container Apps execution name; replaying a completed execution returns its existing report.
 
 | Outcome or reason | Operator response |
 | --- | --- |

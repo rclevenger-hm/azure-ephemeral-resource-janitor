@@ -1,6 +1,7 @@
 import json
 import uuid
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -37,6 +38,8 @@ def test_failure_output_does_not_include_sensitive_exception_text(monkeypatch, c
 
 
 def test_report_read_requires_uuid_and_returns_durable_record(monkeypatch, capsys, policy, store):
+    run = Mock()
+    monkeypatch.setattr(cli, "run", run)
     objects = store.objects
     objects.write(store.prefix + "runs/" + "a" * 32 + ".json", {"status": "complete"}, 0)
     monkeypatch.setattr(cli, "load_policy", lambda: policy)
@@ -50,6 +53,7 @@ def test_report_read_requires_uuid_and_returns_durable_record(monkeypatch, capsy
     assert json.loads(capsys.readouterr().out) == {"status": "complete"}
     monkeypatch.setattr("sys.argv", ["azure-janitor", "--report", "../../state"])
     assert cli.main() == 1
+    run.assert_not_called()
 
 
 @pytest.mark.parametrize("status", ["partial", "failed"])
@@ -61,3 +65,48 @@ def test_incomplete_run_exits_nonzero(monkeypatch, capsys, policy, cloud, store,
     monkeypatch.setattr("sys.argv", ["azure-janitor"])
     assert cli.main() == 1
     assert json.loads(capsys.readouterr().out)["severity"] == "ERROR"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--report", ""],
+        ["--report", "  "],
+        ["--report", "invalid"],
+        ["--report", "a" * 32, "--dry-run"],
+        ["--report", "a" * 32, "--resource-id", "resource"],
+        ["--report", "a" * 32, "--max-actions", "0"],
+    ],
+)
+def test_invalid_report_never_loads_policy_or_creates_client(
+    monkeypatch, capsys, args, policy, store
+):
+    load = Mock(return_value=policy)
+    azure = Mock()
+    azure.return_value.store.return_value = store
+    run = Mock(return_value={"status": "complete", "run_id": "a" * 32})
+    monkeypatch.setattr(cli, "load_policy", load)
+    monkeypatch.setattr(cli, "Azure", azure)
+    monkeypatch.setattr(cli, "run", run)
+    monkeypatch.setattr("sys.argv", ["azure-janitor", *args])
+    store.objects.write(store.prefix + "runs/" + "a" * 32 + ".json", {"status": "complete"}, 0)
+
+    assert cli.main() == 1
+    assert json.loads(capsys.readouterr().out)["event"] == "janitor_failure"
+    load.assert_not_called()
+    azure.assert_not_called()
+    run.assert_not_called()
+
+
+def test_missing_report_is_read_only(monkeypatch, capsys, policy, store):
+    cloud = Mock()
+    cloud.store.return_value = store
+    run = Mock()
+    monkeypatch.setattr(cli, "load_policy", lambda: policy)
+    monkeypatch.setattr(cli, "Azure", lambda policy: cloud)
+    monkeypatch.setattr(cli, "run", run)
+    monkeypatch.setattr("sys.argv", ["azure-janitor", "--report", "b" * 32])
+    assert cli.main() == 1
+    assert json.loads(capsys.readouterr().out)["event"] == "janitor_failure"
+    cloud.verify_subscription.assert_called_once_with()
+    run.assert_not_called()
