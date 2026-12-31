@@ -18,11 +18,17 @@ def main():
     parser.add_argument("--report", help="Read a durable report by its UUID hex run ID")
     args = parser.parse_args()
     try:
+        # Report lookup is a separate read-only mode, even for a blank argument.
+        # Reject invalid or conflicting arguments before policy/client initialization.
+        report_id = None
+        if args.report is not None:
+            if args.dry_run or args.resource_id is not None or args.max_actions is not None:
+                raise ValueError("Report lookup cannot be combined with cleanup options")
+            report_id = uuid.UUID(hex=args.report).hex
         policy = load_policy()
         azure = Azure(policy)
         store = azure.store()
-        if args.report:
-            report_id = uuid.UUID(hex=args.report).hex
+        if report_id is not None:
             azure.verify_subscription()
             report, _ = store.read(f"runs/{report_id}.json")
             if report is None:
